@@ -6,10 +6,10 @@ from langchain_core.prompts import PromptTemplate
 from langgraph.graph.message import add_messages
 from dotenv import load_dotenv
 from langgraph.checkpoint.memory import MemorySaver
+from .model.model import chat as ChatRequest
 load_dotenv()
 
 class ChatState(TypedDict):
-
     messages: Annotated[list[BaseMessage], add_messages]
 
 llm = HuggingFaceEndpoint(
@@ -50,19 +50,19 @@ chatbot = graph.compile(checkpointer=checkpointer)
 thread_id = '1'
 config = {'configurable': {"thread_id": thread_id}}
 
-print('Enter what you want to ask')
-while (True):
-    que = input("me: ")
+
+def getRes(promt: ChatRequest):
+    que = promt.prompt
     que = que.strip().lower()
 
     if que in ['exit', 'bye']:
-        break;
+       return {"res": 'thank for conversation'}
 
     response = chatbot.invoke({'messages': [HumanMessage(content=que)]}, config= config)
 
-    print('AI : ', response['messages'][-1].content)
+    return {'res': response['messages'][-1].content}
 
-print("thankyou for conversation")
+
 # Enter what you want to ask
 # me: what is 2 + 3
 # AI :  2 + 3 = 5
@@ -72,4 +72,4 @@ print("thankyou for conversation")
 # thankyou for conversation
 
 # we have concept of presestence
-chatbot.get_state(config=config)
+# chatbot.get_state(config=config)
