@@ -1,10 +1,23 @@
 from fastapi import FastAPI
-from pydantic import BaseModel, Field
+from fastapi.responses import StreamingResponse
 from .chatbot import getRes
 from .model.model import chat
+from .chatbot import getChatBackend
+from fastapi.middleware.cors import CORSMiddleware
 
+origins = [
+    'http://localhost:5173'
+]
 app = FastAPI()
 
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=origins,
+    allow_credentials=True,
+    allow_methods=["GET", "POST", "PUT", "DELETE"],
+    allow_headers=["Content-Type", "Authorization"], # Explicit headers allowed
+    max_age=3600,
+)
 
 @app.get("/")
 def stFunction():
@@ -12,5 +25,22 @@ def stFunction():
 
 @app.post("/chat/", status_code=201)
 def sendChat(prompt : chat):
-    return getRes(prompt)
-    
+    return StreamingResponse(
+        getRes(prompt),
+        media_type="application/x-ndjson",
+    )
+
+# we need to have some auth checking system so that if the so user change the code it should not show that user data
+
+@app.get('/getChat/') 
+def getChat(id: str, page: int):
+    data = getChatBackend(id, page)
+    chats = data['chat']
+    messages = []
+    for ch in chats:
+        role = 'user' if ch.type == 'human' else 'assistant'
+        messages.append({
+            "role": role,
+            "content": ch.content,
+        })
+    return messages

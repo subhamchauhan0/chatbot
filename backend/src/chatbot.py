@@ -6,6 +6,7 @@ from langchain_core.prompts import PromptTemplate
 from langgraph.graph.message import add_messages
 from dotenv import load_dotenv
 from langgraph.checkpoint.memory import MemorySaver
+import json
 from .model.model import chat as ChatRequest
 load_dotenv()
 
@@ -26,7 +27,7 @@ def chatnode (state: ChatState):
 
     return {'messages': [response]}
 
-
+#persistance memory
 checkpointer = MemorySaver()
 graph = StateGraph(ChatState)
 
@@ -47,10 +48,6 @@ chatbot = graph.compile(checkpointer=checkpointer)
 
 #issue is even having message and passing it it will not have context of the previous chat
 #beacuse the when invoke call a new workflow execute and previous one end
-thread_id = '1'
-config = {'configurable': {"thread_id": thread_id}}
-
-
 def getRes(promt: ChatRequest):
     que = promt.prompt
     que = que.strip().lower()
@@ -58,9 +55,24 @@ def getRes(promt: ChatRequest):
     if que in ['exit', 'bye']:
        return {"res": 'thank for conversation'}
 
-    response = chatbot.invoke({'messages': [HumanMessage(content=que)]}, config= config)
+    # chatbot.invoke({'':}) llm generate the whole response and then give that 
+    # that response as a whole when we use chatbot.invoke()
+    # response = chatbot.invoke({'messages': [HumanMessage(content=que)]}, config= config)
+    
 
-    return {'res': response['messages'][-1].content}
+    # throug using stream we can achive effect of continuos msg sharing 
+    # it means we don't wait for the llm to create full response rather as the output is generated we will send it to the
+    # client
+    config = {'configurable': {"thread_id": str(promt.thread_id)}}
+    response = chatbot.stream(
+        {'messages': [HumanMessage(content=que)]},
+        config=config,
+        stream_mode='messages',
+    )
+    for msg, metadata in response:
+        if msg.content:
+            print(msg.content)
+            yield json.dumps({'content': msg.content}) + '\n'
 
 
 # Enter what you want to ask
@@ -73,3 +85,16 @@ def getRes(promt: ChatRequest):
 
 # we have concept of presestence
 # chatbot.get_state(config=config)
+
+
+# we will use pagenation later
+def getChatBackend(id : str, page: int):
+   config = {'configurable': {"thread_id": id}}
+   snapshot = chatbot.get_state(config)
+   chat_history  = snapshot.values.get("messages", [])
+
+   for msg in chat_history:
+       print(msg)
+
+   return {"thread_id" : id,
+            "chat": chat_history} 
