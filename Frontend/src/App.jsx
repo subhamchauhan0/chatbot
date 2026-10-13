@@ -11,6 +11,19 @@ function App() {
   const messagesEndRef = useRef(null)
   const [previousChatThreadId, addThreadId] = useState([]);
 
+  const getThread = async () => {
+    try {
+      const response = await axios.get('/getThread')
+      addThreadId(response.data)
+    } catch (sendError) {
+      setError(sendError.message || 'Unable to reach the assistant. Check that the backend is running.')
+    }
+  }
+
+  useEffect(() => {
+    getThread()
+  }, [])
+
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [messages])
@@ -80,7 +93,9 @@ function App() {
     if (isSending) return
     setMessages([])
     if (messages.length > 0) {
-      addThreadId((current) => current.includes(threadId) ? current : [...current, threadId])
+      addThreadId((current) => current.some((id) => String(id) === String(threadId))
+        ? current
+        : [...current, String(threadId)])
     }
     setThreadId((current) => current + 1)
     setError('')
@@ -111,7 +126,11 @@ function App() {
           page: 1,
         },
       })
-
+      if (messages.length > 0 ) {
+        addThreadId((current) => current.some((id) => String(id) === String(threadId))
+          ? current
+          : [...current, String(threadId)])
+      }
       setMessages(response.data)
       setThreadId(Number(thread_id))
     } catch (sendError) {

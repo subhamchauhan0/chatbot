@@ -3,6 +3,7 @@ from fastapi.responses import StreamingResponse
 from .chatbot import getRes
 from .model.model import chat
 from .chatbot import getChatBackend
+from .chatbot import reterive_allThread
 from fastapi.middleware.cors import CORSMiddleware
 
 origins = [
@@ -44,3 +45,8 @@ def getChat(id: str, page: int):
             "content": ch.content,
         })
     return messages
+
+
+@app.get('/getThread')
+def getAllThread():
+    return reterive_allThread()
