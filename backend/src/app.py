@@ -1,9 +1,9 @@
 from fastapi import FastAPI
 from fastapi.responses import StreamingResponse
-from .chatbot import getRes
+from .chatbot_simple import getRes
 from .model.model import chat
-from .chatbot import getChatBackend
-from .chatbot import reterive_allThread
+from .chatbot_simple import getChatBackend
+from .chatbot_simple import reterive_allThread
 from fastapi.middleware.cors import CORSMiddleware
 
 origins = [
