@@ -16,7 +16,9 @@ from langchain_groq import ChatGroq
 from langgraph.prebuilt import ToolNode, tools_condition
 from langchain_community.tools import DuckDuckGoSearchRun
 from langchain_core.tools import tool
+from langchain_mcp_adapters.client import MultiServerMCPClient
 import requests
+
 
 load_dotenv()
 
@@ -110,6 +112,29 @@ load_dotenv()
 #             "chat": chat_history} 
 
 
+import asyncio
+import os
+from pathlib import Path
+
+import aiosqlite
+from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
+
+
+zapier_mcp_url = os.getenv("connection_URL")
+zapier_bearer = os.getenv("Authorizatoin_header")
+client = (
+    MultiServerMCPClient({
+        "zapier_automation": {
+            "transport": "streamable_http",
+            "url": zapier_mcp_url,
+            "headers": {
+                "Authorization": zapier_bearer
+            }
+        }
+    })
+    if zapier_mcp_url
+    else None
+)
 
 class ChatState(TypedDict):
     messages: Annotated[list[BaseMessage], add_messages]
@@ -121,68 +146,41 @@ class ChatState(TypedDict):
 
 search_tool = DuckDuckGoSearchRun()
 
-@tool
-def calculator(a: float, b: float, operator: str) -> dict:
-    """Calculate two numbers. Use sum/add/+, sub/subtract/-, mul/multiply/times/*, div/divide//, or mod/% as operator."""
-    operator = operator.lower().strip()
-    if operator in ("sum", "add", "+"):
-        answer = a + b
-    elif operator in ("sub", "subtract", "-"):
-        answer = a - b
-    elif operator in ("mul", "multiply", "times", "*"):
-        answer = a * b
-    elif operator in ("div", "divide", "/"):
-        if b == 0:
-            return {"error": "Division by zero is not allowed"}
-        answer = a / b
-    elif operator in ("mod", "%"):
-        answer = a % b
-    else:
-        return {"error": "Unsupported operator. Use sum, sub, mul, div, or mod."}
+chat_without_tools = ChatGroq(model="openai/gpt-oss-20b")
+database_path = Path(__file__).resolve().parents[1] / "chatBoat.db"
+checkpointer = None
+chatbot = None
+chatbot_lock = asyncio.Lock()
 
-    return {"first input": a, "second_input": b, "result": answer}
+async def build_graph():
+    tools = [search_tool]
+    if client is not None:
+        tools.extend(await client.get_tools())
+    chat = chat_without_tools.bind_tools(tools)
 
+    print(tools)
+    def chatnode (state: ChatState):
+        response = chat.invoke(state["messages"])
+        return {"messages": [response]}
 
-@tool
-def get_stock_price(symbol: str) -> dict:
-    """
-    Fetch latest stock price for a given symbol (e.g. 'AAPL', 'TSLA') 
-    using Alpha Vantage with API key in the URL.
-    """
-    url = f"https://www.alphavantage.co/query?function=GLOBAL_QUOTE&symbol={symbol}&apikey=7LEG22KQV996FLU3"
-    r = requests.get(url)
-    return r.json()
+    graph = StateGraph(ChatState)
+    graph.add_node("chat_node", chatnode)
+    graph.add_node("tools", ToolNode(tools))
+    graph.add_edge(START, "chat_node")
+    graph.add_conditional_edges("chat_node", tools_condition)
+    graph.add_edge("tools", "chat_node")
+    return graph.compile(checkpointer=checkpointer)
 
-
-tools = [search_tool, calculator, get_stock_price]
-
-
-chat  = ChatGroq(model="openai/gpt-oss-20b").bind_tools(tools)
-
-
-
-def chatnode (state: ChatState):
-
-    message = state['messages']
-
-    response = chat.invoke(message)
-
-    return {'messages': [response]}
-
-#persistance memory
-conn = sqlite3.connect(database='chatBoat.db', check_same_thread=False)
-checkpointer = SqliteSaver(conn)
-graph = StateGraph(ChatState)
-
-toolNode = ToolNode(tools)
-graph.add_node('chat_node',chatnode)
-graph.add_node('tools', toolNode)
-graph.add_edge(START, 'chat_node')
-graph.add_conditional_edges('chat_node', tools_condition)
-graph.add_edge('tools', 'chat_node')
-
-
-chatbot = graph.compile(checkpointer=checkpointer)
+async def get_chatbot():
+    global checkpointer, chatbot
+    if chatbot is None:
+        async with chatbot_lock:
+            if chatbot is None:
+                connection = await aiosqlite.connect(database_path)
+                checkpointer = AsyncSqliteSaver(connection)
+                await checkpointer.setup()
+                chatbot = await build_graph()
+    return chatbot
 
 
 # initial_state ={
@@ -195,12 +193,13 @@ chatbot = graph.compile(checkpointer=checkpointer)
 
 #issue is even having message and passing it it will not have context of the previous chat
 #beacuse the when invoke call a new workflow execute and previous one end
-def getRes(promt: ChatRequest):
-    que = promt.prompt
-    que = que.strip().lower()
+async def getRes(promt: ChatRequest):
+
+    graph = await get_chatbot()
+    que = promt.prompt.strip()
 
     if que in ['exit', 'bye']:
-       return {"res": 'thank for conversation'}
+       return
 
     # chatbot.invoke({'':}) llm generate the whole response and then give that 
     # that response as a whole when we use chatbot.invoke()
@@ -217,14 +216,14 @@ def getRes(promt: ChatRequest):
               "run_name" : "chat_turn"
               }
     
-    response = chatbot.stream(
+    response = graph.astream(
         {'messages': [HumanMessage(content=que)]},
         config=config,
         stream_mode='messages',
     )
-    for msg, metadata in response:
+
+    async for msg, metadata in response:
         if msg.content:
-            print(msg.content)
             yield json.dumps({'content': msg.content}) + '\n'
 
 
@@ -241,22 +240,25 @@ def getRes(promt: ChatRequest):
 
 
 # we will use pagenation later
-def getChatBackend(id : str, page: int):
-   config = {'configurable': {"thread_id": id}}
-   snapshot = chatbot.get_state(config)
-   chat_history  = snapshot.values.get("messages", [])
+async def getChatBackend(id : str, page: int):
+    graph = await get_chatbot()
+    config = {'configurable': {"thread_id": id}}
+    snapshot = await graph.aget_state(config)
+    chat_history  = snapshot.values.get("messages", [])
 
-   for msg in chat_history:
-       print(msg)
+    for msg in chat_history:
+        print(msg)
 
-   return {"thread_id" : id,
-            "chat": chat_history} 
+    return {"thread_id" : id,
+                "chat": chat_history} 
 
- 
+    
 # check pointer.list function
-def reterive_allThread():
+async def reterive_allThread():
+
+    await get_chatbot()
     all_thread = set()
-    for items in checkpointer.list(None):
+    async for items in checkpointer.alist(None):
         all_thread.add(items.config['configurable']['thread_id'])
 
     return list(all_thread)
