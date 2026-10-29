@@ -1,4 +1,4 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, UploadFile, File
 from fastapi.responses import StreamingResponse
 from .chatbot_simple import getRes
 from .model.model import chat
@@ -50,3 +50,12 @@ def getChat(id: str, page: int):
 @app.get('/getThread')
 def getAllThread():
     return reterive_allThread()
+
+@app.post('/document-upload')
+async def uploadDoucument(file: UploadFile = File(...)):
+    if not file.filename.endswith(".pdf", ".docs", ".docx", ".txt", ".md"):
+        return {"error": "Invalid file format"}
+
+    contents =  await file.read()
+
+    print (contents)
