@@ -168,6 +168,21 @@
 .composer:focus-within { border-color: #a6b47b; box-shadow: 0 0 0 3px #a6b47b1c; }
 .composer textarea { flex: 1; min-width: 0; max-height: 160px; min-height: 37px; resize: vertical; padding: 9px 0 5px; border: 0; outline: 0; color: #303b34; background: transparent; font: inherit; font-size: 13px; line-height: 1.5; }
 .composer textarea::placeholder { color: #9ba29b; }
+.file-input { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; clip-path: inset(50%); }
+.file-input:focus-visible + .file-picker { outline: 2px solid #879d52; outline-offset: 3px; }
+.file-picker { display: flex; flex: 0 0 auto; align-items: center; gap: 6px; min-height: 37px; padding: 0 9px; border-radius: 6px; color: #606b62; cursor: pointer; font-size: 11px; transition: background 150ms ease, color 150ms ease; }
+.file-picker:hover { color: #26332d; background: #f1f4eb; }
+.file-picker > span:first-child { color: #839b4b; font-size: 18px; line-height: 1; }
+.selected-file { display: flex; align-items: center; gap: 9px; min-width: 0; margin-top: 9px; padding: 8px 10px; border: 1px solid #e4e8df; border-radius: 7px; background: #fff; }
+.selected-file-name { overflow: hidden; flex: 1; color: #59645b; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.upload-button { min-height: 30px; padding: 0 10px; border: 0; border-radius: 5px; color: #26332d; background: var(--accent); cursor: pointer; font: inherit; font-size: 11px; font-weight: 600; }
+.upload-button:hover:not(:disabled) { background: #c5eb4b; }
+.upload-button:disabled { cursor: progress; opacity: .65; }
+.remove-file-button { display: grid; flex: 0 0 28px; width: 28px; height: 28px; place-items: center; border: 0; border-radius: 5px; color: #707a71; background: transparent; cursor: pointer; font: inherit; font-size: 19px; line-height: 1; }
+.remove-file-button:hover:not(:disabled) { color: #9d4439; background: #fbefed; }
+.remove-file-button:disabled { cursor: not-allowed; opacity: .5; }
+.upload-message { margin: 8px 0 0; color: #607844; font-size: 11px; overflow-wrap: anywhere; }
+.upload-message.is-error { color: #9d4439; }
 .send-button { display: grid; flex: 0 0 37px; width: 37px; height: 37px; place-items: center; border: 0; border-radius: 6px; color: #26332d; background: var(--accent); cursor: pointer; font: inherit; font-size: 21px; line-height: 1; transition: background 150ms ease, transform 150ms ease; }
 .send-button:hover:not(:disabled) { transform: translateY(-1px); background: #c5eb4b; }
 .send-button:disabled { color: #9ca398; background: #e9ece5; cursor: not-allowed; }

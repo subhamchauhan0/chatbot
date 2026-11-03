@@ -1,5 +1,5 @@
 from langgraph.graph import StateGraph,START, END
-from typing import TypedDict, Literal, Annotated
+from typing import TypedDict, Literal, Annotated, Dict, Any
 from langchain_huggingface import ChatHuggingFace, HuggingFaceEndpoint
 from langchain_core.messages import SystemMessage, HumanMessage, BaseMessage
 from langchain_core.prompts import PromptTemplate
@@ -13,10 +13,15 @@ import sqlite3
 from langchain_groq import ChatGroq
 from langsmith import traceable
 from langchain_groq import ChatGroq
-from langgraph.prebuilt import ToolNode, tools_condition
+from langgraph.prebuilt import InjectedState, ToolNode, tools_condition
 from langchain_community.tools import DuckDuckGoSearchRun
 from langchain_core.tools import tool
 from langchain_mcp_adapters.client import MultiServerMCPClient
+from fastapi import UploadFile
+from langchain_community.document_loaders import PyPDFLoader
+from langchain_text_splitters import RecursiveCharacterTextSplitter
+from langchain_community.vectorstores import FAISS
+from langchain_huggingface import HuggingFaceEmbeddings
 import requests
 
 
@@ -115,6 +120,7 @@ load_dotenv()
 import asyncio
 import os
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 
 import aiosqlite
 from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
@@ -138,6 +144,7 @@ client = (
 
 class ChatState(TypedDict):
     messages: Annotated[list[BaseMessage], add_messages]
+    thread_id: str
 
 # llm = HuggingFaceEndpoint(
 #     repo_id="google/gemma-4-31B-it",
@@ -153,14 +160,27 @@ chatbot = None
 chatbot_lock = asyncio.Lock()
 
 async def build_graph():
-    tools = [search_tool]
+    tools = [search_tool, ragTool]
     if client is not None:
         tools.extend(await client.get_tools())
     chat = chat_without_tools.bind_tools(tools)
 
     print(tools)
-    def chatnode (state: ChatState):
-        response = chat.invoke(state["messages"])
+
+    
+    def chatnode(state: ChatState):
+        system_message = SystemMessage(
+                content=(
+                    "You are a helpful assistant. For questions about the uploaded PDF, call "
+                    "the RAG tool. You can also use the web search, zapier_mcp tools, and "
+                    "calculator tools when helpful. If no document is available, ask the user "
+                    "to upload a PDF."
+                )
+        )
+
+        message = [system_message, *state["messages"]]
+
+        response = chat.invoke(message)
         return {"messages": [response]}
 
     graph = StateGraph(ChatState)
@@ -195,7 +215,6 @@ async def get_chatbot():
 #beacuse the when invoke call a new workflow execute and previous one end
 async def getRes(promt: ChatRequest):
 
-    graph = await get_chatbot()
     que = promt.prompt.strip()
 
     if que in ['exit', 'bye']:
@@ -215,9 +234,13 @@ async def getRes(promt: ChatRequest):
               }, 
               "run_name" : "chat_turn"
               }
-    
+    graph = await get_chatbot()
+
     response = graph.astream(
-        {'messages': [HumanMessage(content=que)]},
+        {
+            'messages': [HumanMessage(content=que)],
+            'thread_id': str(promt.thread_id),
+        },
         config=config,
         stream_mode='messages',
     )
@@ -262,3 +285,68 @@ async def reterive_allThread():
         all_thread.add(items.config['configurable']['thread_id'])
 
     return list(all_thread)
+
+
+# rag function
+
+embedding = HuggingFaceEmbeddings(
+    model_name="sentence-transformers/all-MiniLM-L6-v2",
+
+)
+
+thread_reriever: Dict[str, Any] = {}
+thread_metadata: Dict[str, dict] = {}
+
+async def ragFunc(file: UploadFile, thread_id: str, content):
+
+    filename = file.filename or "upload.pdf"
+    suffix = Path(filename).suffix or ".pdf"
+    with NamedTemporaryFile(suffix=suffix) as uploaded_file:
+        uploaded_file.write(content)
+        uploaded_file.flush()
+        docs = PyPDFLoader(uploaded_file.name).load()
+
+    splitter = RecursiveCharacterTextSplitter(chunk_size=200, chunk_overlap=100)
+    chunks = splitter.split_documents(docs)
+
+    vector_store = FAISS.from_documents(chunks, embedding=embedding)
+    retriever = vector_store.as_retriever(
+        search_type="similarity",
+        search_kwargs={"k": 4},
+    )
+
+    thread_reriever[thread_id] = retriever
+    thread_metadata[thread_id] = {
+        "filename": filename,
+        "filesize": len(content),
+        "chunksize": len(chunks),
+    }
+
+    return {
+        "thread_id": thread_id,
+        'thread_metadata': thread_metadata[thread_id],
+    }
+
+@tool 
+async def ragTool(query: str, thread_id: Annotated[str, InjectedState("thread_id")]):
+    """Retrieve relevant information from the uploaded PDF for this chat thread.
+    """
+
+    retriever = thread_reriever.get(thread_id)
+
+    if retriever is None:
+        return {
+            "error":"no document indexed for this chat",
+            "query": query,
+        }
+
+    result = retriever.invoke(query)
+    context = [doc.page_content for doc in result]
+    metadata = [doc.metadata for doc in result]
+
+    return {
+        "query": query,
+        "context": context,
+        "metadata": metadata,
+        "filename": thread_metadata[thread_id].get('filename')
+    }

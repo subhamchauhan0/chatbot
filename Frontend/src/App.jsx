@@ -9,7 +9,50 @@ function App() {
   const [isSending, setIsSending] = useState(false)
   const [error, setError] = useState('')
   const messagesEndRef = useRef(null)
-  const [previousChatThreadId, addThreadId] = useState([]);
+  const [previousChatThreadId, addThreadId] = useState([]); 
+  const [selectedFile, setSelectedFile] = useState(null)
+  const [isUploading, setIsUploading] = useState(false)
+  const [uploadMessage, setUploadMessage] = useState('')
+  const [uploadFailed, setUploadFailed] = useState(false)
+  const fileInputRef = useRef(null)
+
+  const onFileChange = (event) => {
+      setSelectedFile(event.target.files?.[0] ?? null)
+      setUploadMessage('')
+      setUploadFailed(false)
+  };
+
+  const onFileUpload = async () => {
+    if (!selectedFile || isUploading) return
+
+    const formData = new FormData()
+    formData.append('thread_id', threadId)
+    formData.append('file', selectedFile)
+    
+    setIsUploading(true)
+    setUploadMessage('')
+    setUploadFailed(false)
+
+    try {
+      const response = await axios.post('/document-upload', formData)
+      setUploadMessage(`${response.data.filename} uploaded successfully.`)
+      setSelectedFile(null)
+      if (fileInputRef.current) fileInputRef.current.value = ''
+    } catch (uploadError) {
+      setUploadMessage(uploadError.response?.data?.detail || 'Unable to upload this file.')
+      setUploadFailed(true)
+    } finally {
+      setIsUploading(false)
+    }
+  }
+
+  const clearSelectedFile = () => {
+    setSelectedFile(null)
+    setUploadMessage('')
+    setUploadFailed(false)
+    if (fileInputRef.current) fileInputRef.current.value = ''
+  }
+  
 
   const getThread = async () => {
     try {
@@ -229,10 +272,36 @@ function App() {
               disabled={isSending}
               rows={1}
             />
+            <input
+              ref={fileInputRef}
+              className="file-input"
+              id="document-file"
+              type="file"
+              aria-label="Choose a document to upload"
+              accept=".pdf,.doc,.docx,.txt,.md"
+              onChange={onFileChange}
+              disabled={isUploading || isSending}
+            />
+            <label className="file-picker" htmlFor="document-file">
+              <span aria-hidden="true">+</span>
+              <span className="file-picker-label">Add file</span>
+            </label>
             <button className="send-button" type="submit" aria-label="Send message" disabled={!prompt.trim() || isSending}>
               <span aria-hidden="true">↑</span>
             </button>
           </form>
+          {selectedFile && (
+            <div className="selected-file">
+              <span className="selected-file-name" title={selectedFile.name}>{selectedFile.name}</span>
+              <button type="button" className="upload-button" onClick={onFileUpload} disabled={isUploading}>
+                {isUploading ? 'Uploading…' : 'Upload file'}
+              </button>
+              <button type="button" className="remove-file-button" onClick={clearSelectedFile} disabled={isUploading} aria-label="Remove selected file">
+                ×
+              </button>
+            </div>
+          )}
+          {uploadMessage && <p className={`upload-message${uploadFailed ? ' is-error' : ''}`} role={uploadFailed ? 'alert' : 'status'}>{uploadMessage}</p>}
           <p className="composer-note">Morrow can make mistakes. Check important details.</p>
         </div>
       </main>
