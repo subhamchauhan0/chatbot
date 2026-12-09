@@ -1,7 +1,7 @@
 from langgraph.graph import StateGraph,START, END
 from typing import TypedDict, Literal, Annotated, Dict, Any
 from langchain_huggingface import ChatHuggingFace, HuggingFaceEndpoint
-from langchain_core.messages import SystemMessage, HumanMessage, BaseMessage
+from langchain_core.messages import AIMessage, AIMessageChunk, SystemMessage, HumanMessage, BaseMessage
 from langchain_core.prompts import PromptTemplate
 from langgraph.graph.message import add_messages
 from dotenv import load_dotenv
@@ -158,23 +158,34 @@ database_path = Path(__file__).resolve().parents[1] / "chatBoat.db"
 checkpointer = None
 chatbot = None
 chatbot_lock = asyncio.Lock()
-
+tool_list = ["inspect_zapier_actions", "discover_zapier_actions", "enable_zapier_action", "execute_zapier_write_action"]
 async def build_graph():
     tools = [search_tool, ragTool]
     if client is not None:
-        tools.extend(await client.get_tools())
+        extra_tools = await client.get_tools()
+        tools.extend((t for t in extra_tools if t.name in tool_list))
     chat = chat_without_tools.bind_tools(tools)
-
     print(tools)
 
     
     def chatnode(state: ChatState):
+        doc_meta = thread_metadata.get(state.get("thread_id", ""))
+        if doc_meta:
+            doc_instruction = (
+                f"A document named '{doc_meta['filename']}' is uploaded and indexed for this chat thread. "
+                "When the user asks about the uploaded file or its contents, you MUST call `ragTool` to retrieve information from it."
+            )
+        else:
+            doc_instruction = (
+                "No document is currently uploaded for this chat thread. "
+                "If the user asks about an uploaded PDF or document, ask them to upload one."
+            )
+
         system_message = SystemMessage(
                 content=(
-                    "You are a helpful assistant. For questions about the uploaded PDF, call "
-                    "the RAG tool. You can also use the web search, zapier_mcp tools, and "
-                    "calculator tools when helpful. If no document is available, ask the user "
-                    "to upload a PDF."
+                    "You are a helpful assistant. You can use `ragTool` for uploaded documents, "
+                    "and web search or zapier_mcp tools when helpful. "
+                    + doc_instruction
                 )
         )
 
@@ -246,7 +257,9 @@ async def getRes(promt: ChatRequest):
     )
 
     async for msg, metadata in response:
-        if msg.content:
+        # isinstance is used to check whther msg is AIMessage, AIMessage chunk is yes then return true
+        
+        if isinstance(msg, (AIMessage, AIMessageChunk)) and msg.content:
             yield json.dumps({'content': msg.content}) + '\n'
 
 
@@ -302,8 +315,11 @@ async def ragFunc(file: UploadFile, thread_id: str, content):
     filename = file.filename or "upload.pdf"
     suffix = Path(filename).suffix or ".pdf"
     with NamedTemporaryFile(suffix=suffix) as uploaded_file:
+        # write content to the uploaded file
         uploaded_file.write(content)
+        # make sure file is stored in memory before reading 
         uploaded_file.flush()
+        
         docs = PyPDFLoader(uploaded_file.name).load()
 
     splitter = RecursiveCharacterTextSplitter(chunk_size=200, chunk_overlap=100)
@@ -327,6 +343,7 @@ async def ragFunc(file: UploadFile, thread_id: str, content):
         'thread_metadata': thread_metadata[thread_id],
     }
 
+# InjectedState automatically passes your internal state into a tool function at runtime hiding it from llm
 @tool 
 async def ragTool(query: str, thread_id: Annotated[str, InjectedState("thread_id")]):
     """Retrieve relevant information from the uploaded PDF for this chat thread.
