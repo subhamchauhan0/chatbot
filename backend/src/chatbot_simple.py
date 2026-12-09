@@ -1,7 +1,7 @@
 from langgraph.graph import StateGraph,START, END
 from typing import TypedDict, Literal, Annotated, Dict, Any
 from langchain_huggingface import ChatHuggingFace, HuggingFaceEndpoint
-from langchain_core.messages import AIMessage, AIMessageChunk, SystemMessage, HumanMessage, BaseMessage
+from langchain_core.messages import AIMessage, AIMessageChunk, SystemMessage, HumanMessage, BaseMessage, trim_messages
 from langchain_core.prompts import PromptTemplate
 from langgraph.graph.message import add_messages
 from dotenv import load_dotenv
@@ -18,7 +18,7 @@ from langchain_community.tools import DuckDuckGoSearchRun
 from langchain_core.tools import tool
 from langchain_mcp_adapters.client import MultiServerMCPClient
 from fastapi import UploadFile
-from langchain_community.document_loaders import PyPDFLoader
+from langchain_community.document_loaders import PyPDFLoader,  TextLoader, UnstructuredMarkdownLoader, Docx2txtLoader
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_community.vectorstores import FAISS
 from langchain_huggingface import HuggingFaceEmbeddings
@@ -190,8 +190,9 @@ async def build_graph():
         )
 
         message = [system_message, *state["messages"]]
+        trimed_msg = trim_messages(messages=message)
 
-        response = chat.invoke(message)
+        response = chat.invoke(trimed_msg)
         return {"messages": [response]}
 
     graph = StateGraph(ChatState)
@@ -245,22 +246,27 @@ async def getRes(promt: ChatRequest):
               }, 
               "run_name" : "chat_turn"
               }
-    graph = await get_chatbot()
+    try:
+        graph = await get_chatbot()
 
-    response = graph.astream(
-        {
-            'messages': [HumanMessage(content=que)],
-            'thread_id': str(promt.thread_id),
-        },
-        config=config,
-        stream_mode='messages',
-    )
+        response = graph.astream(
+            {
+                'messages': [HumanMessage(content=que)],
+                'thread_id': str(promt.thread_id),
+            },
+            config=config,
+            stream_mode='messages',
+        )
 
-    async for msg, metadata in response:
-        # isinstance is used to check whther msg is AIMessage, AIMessage chunk is yes then return true
-        
-        if isinstance(msg, (AIMessage, AIMessageChunk)) and msg.content:
-            yield json.dumps({'content': msg.content}) + '\n'
+        async for msg, metadata in response:
+            if (
+                isinstance(msg, AIMessageChunk)
+                and metadata.get("langgraph_node") == "chat_node"
+                and msg.content
+            ):
+                yield json.dumps({'content': msg.content}) + '\n'
+    except Exception as exc:
+        yield json.dumps({'error': str(exc)}) + '\n'
 
 
 # Enter what you want to ask
@@ -310,6 +316,21 @@ embedding = HuggingFaceEmbeddings(
 thread_reriever: Dict[str, Any] = {}
 thread_metadata: Dict[str, dict] = {}
 
+
+def readFile(suffix_name: str, uploaded_file_name: str):
+    match suffix_name:
+        case ".pdf":
+            return PyPDFLoader(uploaded_file_name).load()
+        case ".doc":
+            return Docx2txtLoader(uploaded_file_name).load()
+        case ".txt":
+            return TextLoader(uploaded_file_name, encoding='utf-8').load()
+        case ".md":
+            return UnstructuredMarkdownLoader(uploaded_file_name, mode="single").load()
+        case _:
+            return None
+        
+
 async def ragFunc(file: UploadFile, thread_id: str, content):
 
     filename = file.filename or "upload.pdf"
@@ -320,7 +341,7 @@ async def ragFunc(file: UploadFile, thread_id: str, content):
         # make sure file is stored in memory before reading 
         uploaded_file.flush()
         
-        docs = PyPDFLoader(uploaded_file.name).load()
+        docs = readFile(suffix, uploaded_file.name)
 
     splitter = RecursiveCharacterTextSplitter(chunk_size=200, chunk_overlap=100)
     chunks = splitter.split_documents(docs)

@@ -117,6 +117,9 @@ function App() {
       function addChunk(line) {
         if (!line.trim()) return
         const chunk = JSON.parse(line)
+        if (chunk.error) {
+          throw new Error(chunk.error)
+        }
         if (typeof chunk.content !== 'string') return
         
         setMessages((current) => {
