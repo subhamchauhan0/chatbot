@@ -22,25 +22,26 @@ function App() {
       setUploadFailed(false)
   };
 
-  const onFileUpload = async () => {
-    if (!selectedFile || isUploading) return
-
+  const uploadSelectedFile = async (file) => {
     const formData = new FormData()
     formData.append('thread_id', threadId)
-    formData.append('file', selectedFile)
-    
+    formData.append('file', file)
+
     setIsUploading(true)
     setUploadMessage('')
     setUploadFailed(false)
 
     try {
       const response = await axios.post('/document-upload', formData)
-      setUploadMessage(`${response.data.filename} uploaded successfully.`)
+      const uploadedName = response.data?.thread_metadata?.filename || response.data?.filename || file.name
+      setUploadMessage(`${uploadedName} uploaded successfully.`)
       setSelectedFile(null)
       if (fileInputRef.current) fileInputRef.current.value = ''
+      return uploadedName
     } catch (uploadError) {
       setUploadMessage(uploadError.response?.data?.detail || 'Unable to upload this file.')
       setUploadFailed(true)
+      return null
     } finally {
       setIsUploading(false)
     }
@@ -73,12 +74,26 @@ function App() {
 
   async function sendMessage(messageText = prompt) {
     const question = messageText.trim()
-    if (!question || isSending) return
+    if (!question || isSending || isUploading) return
 
-    setPrompt('')
+    const fileToUpload = selectedFile
     setError('')
     setIsSending(true)
-    setMessages((current) => [...current, { role: 'user', content: question }, { role: 'assistant', content: '' }])
+
+    if (fileToUpload) {
+      const uploadedName = await uploadSelectedFile(fileToUpload)
+      if (!uploadedName) {
+        setIsSending(false)
+        return
+      }
+    }
+
+    setPrompt('')
+    setMessages((current) => [
+      ...current,
+      { role: 'user', content: question, ...(fileToUpload ? { attachment: fileToUpload.name } : {}) },
+      { role: 'assistant', content: '' },
+    ])
 
     try {
       const response = await fetch('http://localhost:8080/chat/', {
@@ -133,7 +148,7 @@ function App() {
   }
 
   function startNewChat() {
-    if (isSending) return
+    if (isSending || isUploading) return
     setMessages([])
     if (messages.length > 0) {
       addThreadId((current) => current.some((id) => String(id) === String(threadId))
@@ -143,6 +158,7 @@ function App() {
     setThreadId((current) => current + 1)
     setError('')
     setPrompt('')
+    clearSelectedFile()
   }
 
   function handleSubmit(event) {
@@ -158,9 +174,10 @@ function App() {
   }
 
   async function showPreviousChat(thread_id) {
-    if (isSending) return
+    if (isSending || isUploading) return
     setIsSending(true)
     setError('')
+    clearSelectedFile()
 
     try {
       const response = await axios.get('/getChat/', {
@@ -250,6 +267,7 @@ function App() {
                   {message.role === 'assistant' && <div className="assistant-avatar" aria-hidden="true">m</div>}
                   <div className="message-body">
                     <div className="message-author">{message.role === 'user' ? 'You' : 'Morrow'}</div>
+                    {message.attachment && <div className="message-attachment">{message.attachment}</div>}
                     <p>{message.content || (isSending ? <span className="typing-indicator"><i /><i /><i /></span> : '')}</p>
                   </div>
                 </article>
@@ -265,11 +283,11 @@ function App() {
           <form className="composer" onSubmit={handleSubmit}>
             <textarea
               aria-label="Message the assistant"
-              placeholder="Ask anything..."
+              placeholder={selectedFile ? 'Ask a question about your file...' : 'Ask anything...'}
               value={prompt}
               onChange={(event) => setPrompt(event.target.value)}
               onKeyDown={handleComposerKeyDown}
-              disabled={isSending}
+              disabled={isSending || isUploading}
               rows={1}
             />
             <input
@@ -286,17 +304,15 @@ function App() {
               <span aria-hidden="true">+</span>
               <span className="file-picker-label">Add file</span>
             </label>
-            <button className="send-button" type="submit" aria-label="Send message" disabled={!prompt.trim() || isSending}>
+            <button className="send-button" type="submit" aria-label="Send message" disabled={!prompt.trim() || isSending || isUploading}>
               <span aria-hidden="true">↑</span>
             </button>
           </form>
           {selectedFile && (
             <div className="selected-file">
               <span className="selected-file-name" title={selectedFile.name}>{selectedFile.name}</span>
-              <button type="button" className="upload-button" onClick={onFileUpload} disabled={isUploading}>
-                {isUploading ? 'Uploading…' : 'Upload file'}
-              </button>
-              <button type="button" className="remove-file-button" onClick={clearSelectedFile} disabled={isUploading} aria-label="Remove selected file">
+              {isUploading && <span className="selected-file-status">Uploading…</span>}
+              <button type="button" className="remove-file-button" onClick={clearSelectedFile} disabled={isUploading || isSending} aria-label="Remove selected file">
                 ×
               </button>
             </div>

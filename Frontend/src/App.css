@@ -153,6 +153,7 @@
 .message-body { max-width: min(100%, 620px); }
 .message-user .message-body { padding: 13px 16px; border-radius: 12px 12px 3px 12px; background: #edf1e5; }
 .message-author { margin-bottom: 5px; color: #818a82; font-size: 10px; font-weight: 700; }
+.message-attachment { display: inline-block; margin-bottom: 6px; padding: 3px 8px; border: 1px solid #d4dcc7; border-radius: 5px; color: #4c594e; background: #f8faf3; font-size: 11px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .message p { color: #354139; font-size: 14px; line-height: 1.75; overflow-wrap: anywhere; white-space: pre-wrap; }
 .message-assistant .message-body { padding-top: 3px; }
 .message-assistant .message-author { color: #8aa63e; }
@@ -175,9 +176,7 @@
 .file-picker > span:first-child { color: #839b4b; font-size: 18px; line-height: 1; }
 .selected-file { display: flex; align-items: center; gap: 9px; min-width: 0; margin-top: 9px; padding: 8px 10px; border: 1px solid #e4e8df; border-radius: 7px; background: #fff; }
 .selected-file-name { overflow: hidden; flex: 1; color: #59645b; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
-.upload-button { min-height: 30px; padding: 0 10px; border: 0; border-radius: 5px; color: #26332d; background: var(--accent); cursor: pointer; font: inherit; font-size: 11px; font-weight: 600; }
-.upload-button:hover:not(:disabled) { background: #c5eb4b; }
-.upload-button:disabled { cursor: progress; opacity: .65; }
+.selected-file-status { color: #607844; font-size: 11px; font-weight: 600; }
 .remove-file-button { display: grid; flex: 0 0 28px; width: 28px; height: 28px; place-items: center; border: 0; border-radius: 5px; color: #707a71; background: transparent; cursor: pointer; font: inherit; font-size: 19px; line-height: 1; }
 .remove-file-button:hover:not(:disabled) { color: #9d4439; background: #fbefed; }
 .remove-file-button:disabled { cursor: not-allowed; opacity: .5; }
