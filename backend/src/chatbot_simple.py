@@ -155,6 +155,7 @@ search_tool = DuckDuckGoSearchRun()
 
 chat_without_tools = ChatGroq(model="openai/gpt-oss-20b")
 database_path = Path(__file__).resolve().parents[1] / "chatBoat.db"
+db_connection = None
 checkpointer = None
 chatbot = None
 chatbot_lock = asyncio.Lock()
@@ -204,15 +205,23 @@ async def build_graph():
     return graph.compile(checkpointer=checkpointer)
 
 async def get_chatbot():
-    global checkpointer, chatbot
+    global db_connection, checkpointer, chatbot
     if chatbot is None:
         async with chatbot_lock:
             if chatbot is None:
-                connection = await aiosqlite.connect(database_path)
-                checkpointer = AsyncSqliteSaver(connection)
+                db_connection = await aiosqlite.connect(database_path)
+                checkpointer = AsyncSqliteSaver(db_connection)
                 await checkpointer.setup()
                 chatbot = await build_graph()
     return chatbot
+
+async def close_chatbot():
+    global db_connection, checkpointer, chatbot
+    if db_connection is not None:
+        await db_connection.close()
+        db_connection = None
+    checkpointer = None
+    chatbot = None
 
 
 # initial_state ={
@@ -308,10 +317,15 @@ async def reterive_allThread():
 
 # rag function
 
-embedding = HuggingFaceEmbeddings(
-    model_name="sentence-transformers/all-MiniLM-L6-v2",
+embedding = None
 
-)
+def get_embedding():
+    global embedding
+    if embedding is None:
+        embedding = HuggingFaceEmbeddings(
+            model_name="sentence-transformers/all-MiniLM-L6-v2",
+        )
+    return embedding
 
 thread_reriever: Dict[str, Any] = {}
 thread_metadata: Dict[str, dict] = {}
@@ -342,11 +356,15 @@ async def ragFunc(file: UploadFile, thread_id: str, content):
         uploaded_file.flush()
         
         docs = readFile(suffix, uploaded_file.name)
+        if docs == None:
+            return {
+                "error": "wrong file type"
+            }
 
-    splitter = RecursiveCharacterTextSplitter(chunk_size=200, chunk_overlap=100)
+    splitter = RecursiveCharacterTextSplitter(chunk_size=800, chunk_overlap=100)
     chunks = splitter.split_documents(docs)
 
-    vector_store = FAISS.from_documents(chunks, embedding=embedding)
+    vector_store = FAISS.from_documents(chunks, embedding=get_embedding())
     retriever = vector_store.as_retriever(
         search_type="similarity",
         search_kwargs={"k": 4},
@@ -378,7 +396,7 @@ async def ragTool(query: str, thread_id: Annotated[str, InjectedState("thread_id
             "query": query,
         }
 
-    result = retriever.invoke(query)
+    result = await retriever.invoke(query)
     context = [doc.page_content for doc in result]
     metadata = [doc.metadata for doc in result]
 

@@ -5,7 +5,7 @@ import axios from './axios/axios'
 function App() {
   const [prompt, setPrompt] = useState('')
   const [messages, setMessages] = useState([])
-  const [threadId, setThreadId] = useState(Date.now)
+  const [threadId, setThreadId] = useState(() => crypto.randomUUID())
   const [isSending, setIsSending] = useState(false)
   const [error, setError] = useState('')
   const messagesEndRef = useRef(null)
@@ -158,7 +158,7 @@ function App() {
         ? current
         : [...current, String(threadId)])
     }
-    setThreadId((current) => current + 1)
+    setThreadId(crypto.randomUUID())
     setError('')
     setPrompt('')
     clearSelectedFile()
@@ -195,7 +195,7 @@ function App() {
           : [...current, String(threadId)])
       }
       setMessages(response.data)
-      setThreadId(Number(thread_id))
+      setThreadId(String(thread_id))
     } catch (sendError) {
       setError(sendError.message || 'Unable to load this conversation.')
     } finally {

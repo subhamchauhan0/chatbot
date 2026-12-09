@@ -1,8 +1,18 @@
+import asyncio
+from contextlib import asynccontextmanager
 from fastapi import FastAPI, UploadFile, File, Form
 from fastapi.responses import StreamingResponse
 from fastapi import HTTPException
 from .model.model import chat
-from .chatbot_simple import getChatBackend, reterive_allThread, getRes, ragFunc
+from .chatbot_simple import (
+    close_chatbot,
+    getChatBackend,
+    getRes,
+    get_chatbot,
+    get_embedding,
+    ragFunc,
+    reterive_allThread,
+)
 from fastapi.middleware.cors import CORSMiddleware
 from pathlib import Path
 from uuid import uuid4
@@ -13,10 +23,19 @@ UPLOAD_DIRECTORY = Path(__file__).resolve().parents[1] / "uploads"
 SUPPORTED_UPLOAD_EXTENSIONS = {".pdf", ".doc", ".docx", ".txt", ".md"}
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    await asyncio.to_thread(get_embedding)
+    await get_chatbot()
+    try:
+        yield
+    finally:
+        await close_chatbot()
+
 origins = [
     'http://localhost:5173'
 ]
-app = FastAPI()
+app = FastAPI(lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
