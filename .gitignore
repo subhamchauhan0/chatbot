@@ -1,3 +1,8 @@
 .env
-myenv
-backend/src/__pycache__
+myenv/
+__pycache__/
+*.py[cod]
+*.db*
+backend/data/
+Frontend/dist/
+Frontend/node_modules/
