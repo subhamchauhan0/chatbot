@@ -1,3 +1,7 @@
+import Markdown from 'react-markdown'
+import rehypeHighlight from 'rehype-highlight'
+import 'highlight.js/styles/github.css'
+
 export function ChatMessages({ messages, isSending, error, messagesEndRef }) {
   return (
     <div className="message-list">
@@ -7,7 +11,17 @@ export function ChatMessages({ messages, isSending, error, messagesEndRef }) {
           <div className="message-body">
             <div className="message-author">{message.role === 'user' ? 'You' : 'Morrow'}</div>
             {message.attachment && <div className="message-attachment">{message.attachment}</div>}
-            <p>{message.content || (isSending ? <span className="typing-indicator"><i /><i /><i /></span> : '')}</p>
+            {message.content ? (
+              message.role === 'assistant' ? (
+                <div className="markdown-body">
+                  <Markdown rehypePlugins={[rehypeHighlight]}>{message.content}</Markdown>
+                </div>
+              ) : (
+                <p>{message.content}</p>
+              )
+            ) : (
+              isSending && <span className="typing-indicator"><i /><i /><i /></span>
+            )}
           </div>
         </article>
       ))}
