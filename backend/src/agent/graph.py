@@ -19,7 +19,7 @@ from langgraph.prebuilt import ToolNode, tools_condition
 
 from ..config import settings
 from ..schemas.chat import ChatRequest
-from ..services.rag_service import get_thread_metadata
+from ..services.rag_service import delete_thread_index, get_thread_metadata
 from .mcp_client import get_filtered_mcp_tools
 from .tools import ragTool, search_tool
 
@@ -173,12 +173,38 @@ async def get_chat_history(thread_id: str, page: int = 1) -> list[dict]:
     return messages
 
 
+def _extract_thread_title(checkpoint: dict) -> str:
+    messages = checkpoint.get("channel_values", {}).get("messages", [])
+    for msg in messages:
+        if getattr(msg, "type", None) == "human" and getattr(msg, "content", None):
+            text = " ".join(str(msg.content).split())
+            return text[:42] + ("..." if len(text) > 42 else "")
+    return "New conversation"
+
+
 # checkpointer.list function
-async def retrieve_all_threads() -> list[str]:
+async def retrieve_all_threads() -> list[dict[str, str]]:
     await get_chatbot()
-    all_threads: set[str] = set()
     if _checkpointer is None:
         return []
+    seen: set[str] = set()
+    threads: list[dict[str, str]] = []
     async for item in _checkpointer.alist(None):
-        all_threads.add(item.config["configurable"]["thread_id"])
-    return list(all_threads)
+        thread_id = str(item.config["configurable"]["thread_id"])
+        if thread_id in seen:
+            continue
+        seen.add(thread_id)
+        threads.append(
+            {
+                "thread_id": thread_id,
+                "title": _extract_thread_title(item.checkpoint),
+            }
+        )
+    return threads
+
+
+async def delete_thread(thread_id: str) -> None:
+    await get_chatbot()
+    if _checkpointer is not None:
+        await _checkpointer.adelete_thread(thread_id)
+    delete_thread_index(thread_id)

@@ -13,9 +13,11 @@
 }
 
 .sidebar {
-	position: relative;
+	position: sticky;
+	top: 0;
 	display: flex;
-	flex: 0 0 252px;
+	flex: 0 0 264px;
+	height: 100svh;
 	flex-direction: column;
 	padding: 28px 18px 18px;
 	color: #f4f5ef;
@@ -98,6 +100,102 @@
 
 .sidebar-current > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .conversation-dot { width: 6px; height: 6px; flex: 0 0 auto; border-radius: 50%; background: var(--accent); }
+
+.thread-list {
+	display: flex;
+	flex: 1;
+	min-height: 0;
+	flex-direction: column;
+	gap: 4px;
+	margin-top: 12px;
+	padding-right: 2px;
+	overflow-y: auto;
+}
+
+.thread-item {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	border-radius: 6px;
+	transition: background 150ms ease;
+}
+
+.thread-item:hover,
+.thread-item.is-active {
+	background: #2a3731;
+}
+
+.sidebar-thread {
+	display: flex;
+	flex: 1;
+	min-width: 0;
+	align-items: center;
+	gap: 10px;
+	min-height: 36px;
+	padding: 0 8px 0 10px;
+	border: 0;
+	border-radius: 6px;
+	color: #c9d0ca;
+	background: transparent;
+	cursor: pointer;
+	font: inherit;
+	font-size: 12px;
+	text-align: left;
+}
+
+.sidebar-thread .conversation-dot {
+	background: #67766c;
+}
+
+.thread-item.is-active .sidebar-thread {
+	color: #f4f5ef;
+}
+
+.thread-item.is-active .sidebar-thread .conversation-dot {
+	background: var(--accent);
+}
+
+.sidebar-thread-title {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.sidebar-thread:disabled,
+.delete-thread-button:disabled {
+	cursor: not-allowed;
+	opacity: .5;
+}
+
+.delete-thread-button {
+	display: grid;
+	flex: 0 0 26px;
+	width: 26px;
+	height: 26px;
+	margin-right: 4px;
+	place-items: center;
+	border: 0;
+	border-radius: 5px;
+	color: #8f9b93;
+	background: transparent;
+	cursor: pointer;
+	font: inherit;
+	font-size: 16px;
+	line-height: 1;
+	opacity: 0;
+	transition: opacity 150ms ease, color 150ms ease, background 150ms ease;
+}
+
+.thread-item:hover .delete-thread-button,
+.thread-item:focus-within .delete-thread-button,
+.thread-item.is-active .delete-thread-button {
+	opacity: 1;
+}
+
+.delete-thread-button:hover:not(:disabled) {
+	color: #f7b4ab;
+	background: #3d3130;
+}
 
 .sidebar-bottom {
 	display: flex;

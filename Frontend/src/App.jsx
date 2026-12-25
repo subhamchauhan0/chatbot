@@ -16,7 +16,8 @@ function App() {
     selectedFile,
     uploadMessage,
     uploadFailed,
-    previousChatThreadId,
+    threads,
+    activeThreadId,
     messagesEndRef,
     fileInputRef,
     onFileChange,
@@ -24,16 +25,19 @@ function App() {
     sendMessage,
     startNewChat,
     showPreviousChat,
+    deleteChatThread,
   } = useChat()
 
   return (
     <div className="chat-app">
       <Sidebar
         currentPreview={messages[0]?.content}
-        previousChatThreadId={previousChatThreadId}
+        threads={threads}
+        activeThreadId={activeThreadId}
         isSending={isSending}
         onNewChat={startNewChat}
         onSelectThread={showPreviousChat}
+        onDeleteThread={deleteChatThread}
       />
 
       <main className="chat-main" id="top">

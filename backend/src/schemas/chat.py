@@ -20,3 +20,8 @@ class ThreadMetadata(BaseModel):
 class UploadResponse(BaseModel):
     thread_id: str
     thread_metadata: ThreadMetadata
+
+
+class ThreadSummary(BaseModel):
+    thread_id: str
+    title: str

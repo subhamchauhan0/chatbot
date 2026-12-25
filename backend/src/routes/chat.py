@@ -2,11 +2,12 @@ from fastapi import APIRouter
 from fastapi.responses import StreamingResponse
 
 from ..agent.graph import (
+    delete_thread,
     get_chat_history,
     retrieve_all_threads,
     stream_chat_response,
 )
-from ..schemas.chat import ChatRequest
+from ..schemas.chat import ChatRequest, ThreadSummary
 
 
 router = APIRouter(tags=["chat"])
@@ -28,6 +29,12 @@ async def get_chat(id: str, page: int = 1):
     return await get_chat_history(id, page)
 
 
-@router.get("/getThread")
+@router.get("/getThread", response_model=list[ThreadSummary])
 async def get_all_threads():
     return await retrieve_all_threads()
+
+
+@router.delete("/thread/{thread_id}")
+async def remove_thread(thread_id: str):
+    await delete_thread(thread_id)
+    return {"deleted": True, "thread_id": thread_id}

@@ -11,6 +11,11 @@ export async function fetchThreads() {
   return response.data
 }
 
+export async function deleteThread(threadId) {
+  const response = await apiClient.delete(`/thread/${encodeURIComponent(threadId)}`)
+  return response.data
+}
+
 export async function fetchChatHistory(threadId, page = 1) {
   const response = await apiClient.get('/getChat/', {
     params: { id: threadId, page },

@@ -50,6 +50,17 @@ def _thread_index_dir(thread_id: str) -> Path:
     return settings.faiss_dir / safe_id
 
 
+def delete_thread_index(thread_id: str) -> None:
+    """Remove cached and persisted FAISS index/metadata for a deleted thread."""
+    import shutil
+
+    _thread_retrievers.pop(thread_id, None)
+    _thread_metadata.pop(thread_id, None)
+    index_dir = _thread_index_dir(thread_id)
+    if index_dir.exists():
+        shutil.rmtree(index_dir, ignore_errors=True)
+
+
 def get_thread_metadata(thread_id: str) -> dict | None:
     """Return cached or persisted document metadata for a thread."""
     if thread_id in _thread_metadata:

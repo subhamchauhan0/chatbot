@@ -1,10 +1,27 @@
 import { useEffect, useRef, useState } from 'react'
 import {
+  deleteThread,
   fetchChatHistory,
   fetchThreads,
   streamChat,
   uploadDocument,
 } from '../services/api'
+
+function formatThreadTitle(text) {
+  const normalized = String(text || '').replace(/\s+/g, ' ').trim()
+  if (!normalized) return 'New conversation'
+  return normalized.length > 42 ? `${normalized.slice(0, 42)}...` : normalized
+}
+
+function normalizeThreadItem(item) {
+  if (typeof item === 'string') {
+    return { thread_id: item, title: `Conversation ${item.slice(0, 8)}` }
+  }
+  return {
+    thread_id: String(item.thread_id),
+    title: item.title || 'New conversation',
+  }
+}
 
 export function useChat() {
   const [prompt, setPrompt] = useState('')
@@ -12,7 +29,7 @@ export function useChat() {
   const [threadId, setThreadId] = useState(() => crypto.randomUUID())
   const [isSending, setIsSending] = useState(false)
   const [error, setError] = useState('')
-  const [previousChatThreadId, setPreviousChatThreadId] = useState([])
+  const [threads, setThreads] = useState([])
   const [selectedFile, setSelectedFile] = useState(null)
   const [isUploading, setIsUploading] = useState(false)
   const [uploadMessage, setUploadMessage] = useState('')
@@ -24,8 +41,17 @@ export function useChat() {
   useEffect(() => {
     async function loadThreads() {
       try {
-        const threads = await fetchThreads()
-        setPreviousChatThreadId(threads)
+        const data = await fetchThreads()
+        const seen = new Set()
+        const normalized = []
+        for (const item of data) {
+          const entry = normalizeThreadItem(item)
+          if (!seen.has(entry.thread_id)) {
+            seen.add(entry.thread_id)
+            normalized.push(entry)
+          }
+        }
+        setThreads(normalized)
       } catch (loadError) {
         setError(loadError.message || 'Unable to reach the assistant. Check that the backend is running.')
       }
@@ -90,6 +116,13 @@ export function useChat() {
       { role: 'assistant', content: '' },
     ])
 
+    setThreads((current) => {
+      if (current.some((t) => t.thread_id === String(threadId))) {
+        return current
+      }
+      return [{ thread_id: String(threadId), title: formatThreadTitle(question) }, ...current]
+    })
+
     try {
       await streamChat({
         prompt: question,
@@ -114,19 +147,8 @@ export function useChat() {
     }
   }
 
-  function archiveCurrentThread() {
-    if (messages.length > 0) {
-      setPreviousChatThreadId((current) =>
-        current.some((id) => String(id) === String(threadId))
-          ? current
-          : [...current, String(threadId)]
-      )
-    }
-  }
-
   function startNewChat() {
     if (isSending || isUploading) return
-    archiveCurrentThread()
     setMessages([])
     setThreadId(crypto.randomUUID())
     setError('')
@@ -142,13 +164,31 @@ export function useChat() {
 
     try {
       const history = await fetchChatHistory(targetThreadId, 1)
-      archiveCurrentThread()
       setMessages(history)
       setThreadId(String(targetThreadId))
     } catch (loadError) {
       setError(loadError.message || 'Unable to load this conversation.')
     } finally {
       setIsSending(false)
+    }
+  }
+
+  async function deleteChatThread(targetThreadId) {
+    if (isSending || isUploading) return
+    const targetId = String(targetThreadId)
+    setError('')
+
+    try {
+      await deleteThread(targetId)
+      setThreads((current) => current.filter((item) => item.thread_id !== targetId))
+      if (targetId === String(threadId)) {
+        setMessages([])
+        setThreadId(crypto.randomUUID())
+        setPrompt('')
+        clearSelectedFile()
+      }
+    } catch (deleteError) {
+      setError(deleteError.message || 'Unable to delete this conversation.')
     }
   }
 
@@ -162,7 +202,8 @@ export function useChat() {
     selectedFile,
     uploadMessage,
     uploadFailed,
-    previousChatThreadId,
+    threads,
+    activeThreadId: String(threadId),
     messagesEndRef,
     fileInputRef,
     onFileChange,
@@ -170,5 +211,6 @@ export function useChat() {
     sendMessage,
     startNewChat,
     showPreviousChat,
+    deleteChatThread,
   }
 }

@@ -1,9 +1,11 @@
 export function Sidebar({
   currentPreview,
-  previousChatThreadId,
+  threads,
+  activeThreadId,
   isSending,
   onNewChat,
   onSelectThread,
+  onDeleteThread,
 }) {
   return (
     <aside className="sidebar">
@@ -23,17 +25,33 @@ export function Sidebar({
       </div>
 
       <div className="thread-list" aria-label="Previous conversations">
-        {previousChatThreadId.map((id) => (
-          <button
-            className="sidebar-thread"
-            key={id}
-            onClick={() => onSelectThread(id)}
-            disabled={isSending}
-          >
-            <span className="conversation-dot" />
-            <span>Conversation {String(id).slice(0, 8)}</span>
-          </button>
-        ))}
+        {threads.map((thread) => {
+          const isActive = thread.thread_id === activeThreadId
+          return (
+            <div className={`thread-item${isActive ? ' is-active' : ''}`} key={thread.thread_id}>
+              <button
+                type="button"
+                className="sidebar-thread"
+                onClick={() => onSelectThread(thread.thread_id)}
+                disabled={isSending}
+                title={thread.title}
+              >
+                <span className="conversation-dot" />
+                <span className="sidebar-thread-title">{thread.title}</span>
+              </button>
+              <button
+                type="button"
+                className="delete-thread-button"
+                onClick={() => onDeleteThread(thread.thread_id)}
+                disabled={isSending}
+                aria-label={`Delete ${thread.title}`}
+                title="Delete conversation"
+              >
+                ×
+              </button>
+            </div>
+          )
+        })}
       </div>
 
       <div className="sidebar-bottom">
