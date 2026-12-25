@@ -18,6 +18,7 @@ def send_chat(prompt: ChatRequest):
     return StreamingResponse(
         stream_chat_response(prompt),
         media_type="application/x-ndjson",
+        headers={"X-Accel-Buffering": "no", "Cache-Control": "no-cache"},
     )
 
 

@@ -32,7 +32,7 @@ class Settings(BaseSettings):
     faiss_dir: Path = DATA_DIR / "faiss_indexes"
 
     zapier_mcp_url: str | None = Field(default=None, alias="connection_URL")
-    zapier_bearer: str | None = Field(default=None, alias="Authorizatoin_header")
+    zapier_bearer: str | None = Field(default=None, alias="Authorization_header")
     zapier_allowed_tools: list[str] = [
         "inspect_zapier_actions",
         "discover_zapier_actions",
