@@ -1,42 +1,24 @@
 from datetime import UTC, datetime, timedelta
 import jwt
 from pwdlib import PasswordHash
-from jwt.exceptions import InvalidTokenError
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
-from .model import User, Token
-from dotenv import load_dotenv
+from ..model.model import User, Token
 from fastapi import HTTPException, status
+from dotenv import load_dotenv
 import os 
+from ..database.helper import get_user
+from .security import algo, dummy_hash, secrete_key, verify_password
 
 load_dotenv()
-
-secrete_key =os.getenv("secrete-key")
-# use HS256 it is combine base64 encoding  
-algo =  os.getenv("algorithm")
-# use hasher is Argon2
-password_hash = PasswordHash.recommended()
-
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="token")
-
-#it is used when username is wrong the we will compare the entered password with this dummy password
-# to introduce latency so that attacker don't know whether it is valid username aur not 
-dummy_hash = password_hash.hash("dummy-password")
-
-# verify password 
-def verify_password(plain_password, hashed_password):
-    return password_hash.verify(plain_password, hashed_password)
-
-#  converte to hash using Argon2 hash and using salt to incease randomness
-
-def get_password_hash(password, salt):
-    return password_hash.hash(password, salt=salt)
 
 
 def get_and_check_user(email: str): 
     # some code
+    user = get_user(email=email)
+    if not user:
+        return None
 
-    return None
-
+    return user
 
 def create_acess_token(data: dict, expire_delta: timedelta | None = None):
     to_encode = data.copy()
@@ -44,7 +26,7 @@ def create_acess_token(data: dict, expire_delta: timedelta | None = None):
     if expire_delta:
         expire = datetime.now(UTC) + expire_delta
     else:
-        expire = datetime.now(UTC) + expire_delta(minutes=15)
+        expire = datetime.now(UTC) + timedelta(minutes=15)
 
     to_encode.update({"exp": expire})
 
@@ -87,7 +69,7 @@ def login (user: User) -> Token:
         }, expire_delta = acess_token_expiry
     )
 
-    return Token(acess_token= acess_token, token_type="bearer")
+    return Token(access_token=acess_token, token_type="bearer")
 
 
     

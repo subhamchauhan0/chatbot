@@ -9,12 +9,14 @@ from .config import settings
 from .routes.chat import router as chat_router
 from .routes.documents import router as documents_router
 from .services.rag_service import get_embedding
-
+from .authentication.login_route import login_signup
+from .database.engine import create_db_table
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await asyncio.to_thread(get_embedding)
     await get_chatbot()
+    create_db_table()
     try:
         yield
     finally:
@@ -37,6 +39,6 @@ app.add_middleware(
 def health_check():
     return {"message": "this is fast api"}
 
-
+app.include_router(login_signup)
 app.include_router(chat_router)
 app.include_router(documents_router)
