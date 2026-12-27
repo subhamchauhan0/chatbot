@@ -1,4 +1,4 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from fastapi.responses import StreamingResponse
 
 from ..agent.graph import (
@@ -7,10 +7,11 @@ from ..agent.graph import (
     retrieve_all_threads,
     stream_chat_response,
 )
+from ..authentication.security import get_current_user
 from ..schemas.chat import ChatRequest, ThreadSummary
 
 
-router = APIRouter(tags=["chat"])
+router = APIRouter(tags=["chat"], dependencies=[Depends(get_current_user)])
 
 
 @router.post("/chat/", status_code=201)

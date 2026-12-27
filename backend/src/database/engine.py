@@ -11,6 +11,15 @@ load_dotenv()
 
 postgres_url = os.getenv("DATABASEURL")
 
+if postgres_url and postgres_url.startswith("postgres://"):
+    postgres_url = "postgresql://" + postgres_url.removeprefix("postgres://")
+
+if postgres_url and postgres_url.startswith("postgresql://"):
+    postgres_url = postgres_url.replace("postgresql://", "postgresql+psycopg2://", 1)
+
+if not postgres_url:
+    raise RuntimeError("DATABASEURL is not set. Configure it before starting the application.")
+
 engine = create_engine(postgres_url, echo=True)
 
 def create_db_table():

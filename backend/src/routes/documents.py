@@ -1,13 +1,14 @@
 from pathlib import Path
 
-from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 
+from ..authentication.security import get_current_user
 from ..config import settings
 from ..schemas.chat import UploadResponse
 from ..services.rag_service import index_uploaded_document
 
 
-router = APIRouter(tags=["documents"])
+router = APIRouter(tags=["documents"], dependencies=[Depends(get_current_user)])
 
 
 @router.post("/document-upload", response_model=UploadResponse)
