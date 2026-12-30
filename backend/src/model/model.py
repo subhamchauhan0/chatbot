@@ -34,7 +34,21 @@ class RefreshToken(SQLModel, table=True):
     expires_at: datetime
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
-class Token(BaseModel):
+class UserThread(SQLModel, table=True):
+    __tablename__ = "user_threads"
+
+    thread_id: str = Field(primary_key=True, max_length=255)
+    user_email: EmailStr = Field(
+        foreign_key="users.email",
+        ondelete="CASCADE",
+        index=True,
+        max_length=255,
+    )
+    title: str = Field(default="New conversation", max_length=255)
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+class Token(BaseModel): 
     access_token: str
     token_type: str
 
